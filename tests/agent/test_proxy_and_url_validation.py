@@ -39,6 +39,18 @@ def test_proxy_env_normalizes_socks_alias(monkeypatch):
     assert os.environ["ALL_PROXY"] == "socks5://127.0.0.1:1080/"
 
 
+def test_proxy_env_normalizes_socks5h_alias(monkeypatch):
+    # Regression: libcurl-style "socks5h" (remote-DNS) alias used by
+    # some proxy auto-config tools. yarl/aiohttp_socks reject it as an
+    # invalid scheme; canonicalise to socks5:// before they see it.
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("ALL_PROXY", "socks5h://127.0.0.1:1080/")
+    _validate_proxy_env_urls()
+    assert os.environ["ALL_PROXY"] == "socks5://127.0.0.1:1080/"
+
+
 @pytest.mark.parametrize("key", [
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
     "http_proxy", "https_proxy", "all_proxy",

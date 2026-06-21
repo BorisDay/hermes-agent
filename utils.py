@@ -352,14 +352,31 @@ def normalize_proxy_url(proxy_url: str | None) -> str | None:
     """Normalize proxy URLs for httpx/aiohttp compatibility.
 
     WSL/Clash-style environments often export SOCKS proxies as
-    ``socks://127.0.0.1:PORT``. httpx rejects that alias and expects the
-    explicit ``socks5://`` scheme instead.
+    ``socks://127.0.0.1:PORT``. ``libcurl``-style environments (and some
+    proxy auto-config tools) export ``socks5h://host:PORT`` to mean
+    "SOCKS5 with remote DNS resolution". Neither alias is a real URL
+    scheme:
+
+    * ``socks://`` — httpx rejects it and expects ``socks5://`` explicitly.
+    * ``socks5h://`` — ``yarl.URL`` raises ``ValueError: Invalid scheme
+      component: socks5h`` at parse time, which crashes aiohttp /
+      aiohttp_socks / mautrix's HTTPAPI before any network I/O. The
+      matrix gateway in particular caught the error and entered an
+      exponential-backoff reconnect loop on every Matrix platform init.
+
+    Both get canonicalized to ``socks5://``. The remote-DNS semantics the
+    ``h`` suffix conveyed are already enforced everywhere downstream
+    (``ProxyConnector.from_url(..., rdns=True)``, ``trust_env`` paths),
+    so dropping the suffix loses nothing.
     """
     candidate = str(proxy_url or "").strip()
     if not candidate:
         return None
-    if candidate.lower().startswith("socks://"):
+    lower = candidate.lower()
+    if lower.startswith("socks://"):
         return f"socks5://{candidate[len('socks://'):]}"
+    if lower.startswith("socks5h://"):
+        return f"socks5://{candidate[len('socks5h://'):]}"
     return candidate
 
 

@@ -139,6 +139,16 @@ class TestResolveProxyUrl:
         monkeypatch.setenv("ALL_PROXY", "socks://127.0.0.1:1080/")
         assert resolve_proxy_url() == "socks5://127.0.0.1:1080/"
 
+    def test_normalizes_socks5h_alias_from_all_proxy(self, monkeypatch):
+        # Regression: libcurl "socks5h" alias. yarl/aiohttp_socks reject
+        # the scheme at parse time and the matrix gateway would loop
+        # reconnecting. Canonicalise upstream of the HTTP layer.
+        for key in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY",
+                    "https_proxy", "http_proxy", "all_proxy", "NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(key, raising=False)
+        monkeypatch.setenv("ALL_PROXY", "socks5h://127.0.0.1:1080/")
+        assert resolve_proxy_url() == "socks5://127.0.0.1:1080/"
+
     def test_no_proxy_bypasses_matching_host(self, monkeypatch):
         for key in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY",
                     "https_proxy", "http_proxy", "all_proxy", "NO_PROXY", "no_proxy"):
